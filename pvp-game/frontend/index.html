@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TriX PvP Game Dashboard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 500px;
+      margin: 2rem auto;
+      padding: 1rem;
+      background: #f7f9fc;
+      color: #222;
+    }
+    h2 {
+      border-bottom: 2px solid #0070f3;
+      padding-bottom: 0.3rem;
+      margin-bottom: 1rem;
+      color: #0070f3;
+    }
+    label {
+      display: block;
+      margin: 0.5rem 0 0.2rem;
+      font-weight: bold;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 0.5rem;
+      margin-bottom: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+      font-size: 1rem;
+    }
+    button {
+      background-color: #0070f3;
+      color: white;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background-color 0.3s ease;
+    }
+    button:hover {
+      background-color: #005bb5;
+    }
+    #logs {
+      background: #e1ecf9;
+      border-radius: 4px;
+      padding: 1rem;
+      max-height: 200px;
+      overflow-y: auto;
+      font-family: monospace;
+      white-space: pre-wrap;
+    }
+    .section {
+      background: white;
+      padding: 1rem;
+      margin-bottom: 2rem;
+      border-radius: 6px;
+      box-shadow: 0 0 6px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>TriX PvP Game Dashboard</h1>
+
+  <div class="section" id="wallet-section">
+    <h2>Your Wallet</h2>
+    <p><strong>Connected Address:</strong> <span id="walletAddress">Not connected</span></p>
+    <p><strong>GameToken Balance:</strong> <span id="gtBalance">-</span></p>
+    <button id="connectWalletBtn">Connect Wallet</button>
+  </div>
+
+  <div class="section">
+    <h2>Buy GT with USDT</h2>
+    <label for="usdtAmount">USDT Amount:</label>
+    <input type="number" id="usdtAmount" placeholder="Enter USDT amount" min="0" step="any" />
+    <button id="buyBtn">Buy GT</button>
+  </div>
+
+  <div class="section">
+    <h2>Create & Stake Match</h2>
+    <label for="matchId">Match ID (unique):</label>
+    <input type="text" id="matchId" placeholder="e.g. match123" />
+    <label for="stakeAmount">Stake Amount (GT):</label>
+    <input type="number" id="stakeAmount" placeholder="e.g. 10" min="0" step="any" />
+    <button id="createStakeBtn">Create & Stake</button>
+  </div>
+
+  <div class="section">
+    <h2>Submit Match Result</h2>
+    <label for="resultMatchId">Match ID:</label>
+    <input type="text" id="resultMatchId" placeholder="match123" />
+    <label for="winnerAddress">Winner Address:</label>
+    <input type="text" id="winnerAddress" placeholder="0x..." />
+    <button id="submitResultBtn">Submit Result</button>
+  </div>
+
+  <div class="section">
+    <h2>Recent Event Logs</h2>
+    <div id="logs">No logs yet.</div>
+  </div>
+
+<script>
+  const backendUrl = "http://localhost:3000"; // Change if your backend runs elsewhere
+
+  let userAddress = null;
+
+  async function connectWallet() {
+    if (!window.ethereum) {
+      alert("Please install MetaMask!");
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      userAddress = accounts[0];
+      document.getElementById("walletAddress").textContent = userAddress;
+      fetchBalance();
+    } catch (err) {
+      alert("Failed to connect wallet: " + err.message);
+    }
+  }
+
+  async function fetchBalance() {
+    if (!userAddress) return;
+    try {
+      const res = await fetch(`${backendUrl}/balance?address=${userAddress}`);
+      const data = await res.json();
+      document.getElementById("gtBalance").textContent = data.balance ?? "0";
+    } catch {
+      document.getElementById("gtBalance").textContent = "Error fetching balance";
+    }
+  }
+
+  async function buyGT() {
+    const amount = parseFloat(document.getElementById("usdtAmount").value);
+    if (!amount || amount <= 0) {
+      alert("Enter a valid USDT amount");
+      return;
+    }
+    try {
+      const res = await fetch(`${backendUrl}/purchase?amount=${amount}`);
+      const data = await res.json();
+      logEvent(`Purchase: Bought GT with ${amount} USDT. Tx: ${data.txHash || "N/A"}`);
+      fetchBalance();
+    } catch (err) {
+      alert("Purchase failed: " + err.message);
+    }
+  }
+
+  async function createStakeMatch() {
+    const matchId = document.getElementById("matchId").value.trim();
+    const stake = parseFloat(document.getElementById("stakeAmount").value);
+    if (!matchId) return alert("Enter a valid match ID");
+    if (!stake || stake <= 0) return alert("Enter a valid stake amount");
+
+    try {
+      const res = await fetch(`${backendUrl}/match/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchId, stake }),
+      });
+      const data = await res.json();
+      logEvent(`Match started: ID ${matchId}, Stake ${stake} GT. Tx: ${data.txHash || "N/A"}`);
+      fetchBalance();
+    } catch (err) {
+      alert("Failed to create/stake match: " + err.message);
+    }
+  }
+
+  async function submitMatchResult() {
+    const matchId = document.getElementById("resultMatchId").value.trim();
+    const winner = document.getElementById("winnerAddress").value.trim();
+    if (!matchId) return alert("Enter a valid match ID");
+    if (!winner) return alert("Enter winner address");
+
+    try {
+      const res = await fetch(`${backendUrl}/match/result`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchId, winner }),
+      });
+      const data = await res.json();
+      logEvent(`Result submitted: Match ${matchId}, Winner ${winner}. Tx: ${data.txHash || "N/A"}`);
+      fetchBalance();
+    } catch (err) {
+      alert("Failed to submit result: " + err.message);
+    }
+  }
+
+  function logEvent(message) {
+    const logsEl = document.getElementById("logs");
+    const time = new Date().toLocaleTimeString();
+    logsEl.textContent = `[${time}] ${message}\n` + logsEl.textContent;
+  }
+
+  document.getElementById("connectWalletBtn").addEventListener("click", connectWallet);
+  document.getElementById("buyBtn").addEventListener("click", buyGT);
+  document.getElementById("createStakeBtn").addEventListener("click", createStakeMatch);
+  document.getElementById("submitResultBtn").addEventListener("click", submitMatchResult);
+</script>
+
+</body>
+</html>

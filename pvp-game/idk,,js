@@ -1,0 +1,10 @@
+const { ethers } = require("ethers");
+
+const privateKey = "0xcf7788305e96b5b64640f854bbdede3c72b003db56e2cd8f10fbb16fbeed7edc";
+
+try {
+  const wallet = new ethers.Wallet(privateKey);
+  console.log("Address:", wallet.address);
+} catch (err) {
+  console.error("Invalid private key:", err.message);
+}
